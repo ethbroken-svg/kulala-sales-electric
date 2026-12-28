@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Kulala Sales Electric - AR Dashboard</title>
+<style>
+:root {
+  --navy: #1F4E79;
+  --teal: #0D9488;
+  --orange: #EA580C;
+  --red: #DC2626;
+  --green: #16A34A;
+  --whatsapp: #25D366;
+  --bg: #F1F5F9;
+  --card: #FFFFFF;
+  --text: #1E293B;
+  --muted: #64748B;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+body { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); padding-bottom: 20px; }
+.header { background: var(--navy); color: white; padding: 16px; position: sticky; top: 0; z-index: 100; box-shadow: 0 2px 8px rgba(0,0,0,0.15); }
+.header h1 { font-size: 1.3rem; }
+.header p { opacity: 0.85; font-size: 0.8rem; margin-top: 4px; }
+.header-actions { display: flex; gap: 8px; margin-top: 12px; }
+.btn { padding: 12px 16px; border: none; border-radius: 10px; font-weight: 600; cursor: pointer; font-size: 0.9rem; flex: 1; text-align: center; }
+.btn-primary { background: #3B82F6; color: white; }
+.btn-secondary { background: #64748B; color: white; }
+.btn-whatsapp { background: var(--whatsapp); color: white; padding: 8px 12px; font-size: 0.8rem; border-radius: 8px; display: inline-block; text-decoration: none; min-width: 90px; text-align: center; }
+.status-bar { padding: 10px 16px; text-align: center; font-size: 0.85rem; background: #E0F2FE; color: #0369A1; }
+.status-bar.error { background: #FEE2E2; color: #991B1B; }
+.container { padding: 12px; }
+.cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 16px 0; }
+.card { background: var(--card); border-radius: 12px; padding: 14px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+.card h3 { font-size: 0.7rem; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.3px; }
+.card .value { font-size: 1.3rem; font-weight: 700; margin-top: 4px; }
+.card.total .value { color: var(--orange); }
+.card.overdue .value { color: var(--red); }
+.card.current .value { color: var(--green); }
+.filters { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 12px; -webkit-overflow-scrolling: touch; }
+.filter-btn { padding: 10px 14px; border-radius: 20px; border: 2px solid #E2E8F0; background: white; cursor: pointer; font-weight: 600; font-size: 0.8rem; white-space: nowrap; flex-shrink: 0; }
+.filter-btn.active { background: var(--navy); color: white; border-color: var(--navy); }
+.search { width: 100%; padding: 12px 14px; border: 1px solid #E2E8F0; border-radius: 10px; font-size: 1rem; margin-bottom: 12px; }
+.party-list { display: flex; flex-direction: column; gap: 10px; }
+.party-card { background: white; border-radius: 12px; padding: 14px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+.party-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.party-name { font-weight: 600; font-size: 0.95rem; }
+.party-amount { font-weight: 700; font-size: 1.1rem; color: var(--orange); }
+.party-meta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; font-size: 0.8rem; color: var(--muted); }
+.party-meta span { background: #F1F5F9; padding: 4px 8px; border-radius: 6px; }
+.status-overdue { background: #FEE2E2 !important; color: #991B1B; }
+.status-current { background: #DCFCE7 !important; color: #166534; }
+.party-actions { margin-top: 10px; display: flex; justify-content: flex-end; }
+.footer { text-align: center; padding: 20px 12px; color: var(--muted); font-size: 0.75rem; background: #F8FAFC; }
+@media (min-width: 700px) {
+  .cards { grid-template-columns: repeat(5, 1fr); }
+  .container { max-width: 900px; margin: 0 auto; }
+  .party-card { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 12px; }
+  .party-actions { margin-top: 0; }
+}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>Kulala Sales Electric</h1>
+  <p>Account Receivable • Live Dashboard</p>
+  <div class="header-actions">
+    <button class="btn btn-secondary" onclick="loadData()">Refresh</button>
+    <button class="btn btn-primary" onclick="updateMasterSheet()">Update Sheet</button>
+  </div>
+</div>
+
+<div id="statusBar" class="status-bar">Loading data...</div>
+
+<div class="container">
+  <div class="filters" id="filterBar">
+    <button class="filter-btn active" data-filter="all">All</button>
+    <button class="filter-btn" data-filter="1-15">1-15</button>
+    <button class="filter-btn" data-filter="16-30">16-30</button>
+    <button class="filter-btn" data-filter="30-45">30-45</button>
+    <button class="filter-btn" data-filter="45-90">45-90</button>
+    <button class="filter-btn" data-filter="90+">90+</button>
+  </div>
+
+  <input type="text" class="search" id="searchBox" placeholder="Search party name...">
+
+  <div class="party-list" id="partyList"></div>
+
+  <div class="cards">
+    <div class="card total"><h3>Total Outstanding</h3><div class="value" id="totalAmount">₹0</div></div>
+    <div class="card overdue"><h3>Overdue</h3><div class="value" id="overdueAmount">₹0</div></div>
+    <div class="card current"><h3>Current</h3><div class="value" id="currentAmount">₹0</div></div>
+    <div class="card"><h3>Parties</h3><div class="value" id="totalParties">0</div></div>
+    <div class="card overdue"><h3>Overdue Parties</h3><div class="value" id="overdueParties">0</div></div>
+  </div>
+</div>
+
+<div class="footer">Kulala Sales Electric • Jail Road, Mangrol • MO. 99041 29426</div>
+
+<script>
+const SHEET_ID = "1YyDwxwOAy6N58E5wI6O0CDuUiJQX8_P2fZF0MEtuA5o";
+const DIRECT_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=MasterData`;
+const PROXY1 = `https://corsproxy.io/?${encodeURIComponent(DIRECT_URL)}`;
+const PROXY2 = `https://api.allorigins.win/raw?url=${encodeURIComponent(DIRECT_URL)}`;
+const MASTER_SHEET_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/edit`;
+
+let parties = [];
+let currentFilter = "all";
+let searchTerm = "";
+
+function parseCSV(text) {
+  const lines = text.split(/\r?\n/).filter(l => l.trim());
+  if (lines.length < 2) return [];
+  const result = [];
+  for (let i = 1; i < lines.length; i++) {
+    const cols = parseCSVLine(lines[i]);
+    if (!cols[0]) continue;
+    result.push({
+      name: cols[0].replace(/^"|"$/g, "").trim(),
+      amount: parseFloat((cols[1] || "0").replace(/,/g, "")) || 0,
+      mobile: (cols[2] || "").replace(/^"|"$/g, "").trim(),
+      due: (cols[3] || "").replace(/^"|"$/g, "").trim(),
+      bill: (cols[4] || "").replace(/^"|"$/g, "").trim(),
+      notes: (cols[5] || "").replace(/^"|"$/g, "").trim()
+    });
+  }
+  return result;
+}
+
+function parseCSVLine(line) {
+  const result = [];
+  let current = "";
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (c === '"') { inQuotes = !inQuotes; continue; }
+    if (c === "," && !inQuotes) { result.push(current); current = ""; continue; }
+    current += c;
+  }
+  result.push(current);
+  return result;
+}
+
+async function tryFetch(url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  return await res.text();
+}
+
+async function loadData() {
+  const bar = document.getElementById("statusBar");
+  bar.className = "status-bar";
+  bar.textContent = "Loading data...";
+
+  const urls = [PROXY1, PROXY2, DIRECT_URL];
+  let text = null;
+  let lastErr = "";
+
+  for (const url of urls) {
+    try {
+      text = await tryFetch(url);
+      if (text && text.includes("Party Name")) break;
+      text = null;
+    } catch (e) { lastErr = e.message; }
+  }
+
+  try {
+    if (!text) throw new Error(lastErr || "Failed to load");
+    parties = parseCSV(text);
+    if (parties.length === 0) throw new Error("No data found");
+    bar.textContent = `Loaded ${parties.length} parties`;
+    bar.className = "status-bar";
+  } catch (err) {
+    bar.textContent = "Error: " + err.message;
+    bar.className = "status-bar error";
+    parties = [
+      {name:"ELECTRIC PARTY 1", amount:12500, mobile:"9876543210", due:"15/01/2027"},
+      {name:"ELECTRIC PARTY 3", amount:32000, mobile:"9876543212", due:"28/12/2026"},
+    ];
+  }
+  render();
+}
+
+function parseDate(d) {
+  if (!d) return null;
+  const parts = d.split("/");
+  if (parts.length !== 3) return null;
+  return new Date(parts[2], parts[1]-1, parts[0]);
+}
+
+function getDaysOverdue(due) {
+  if (!due) return 0;
+  const dueDate = parseDate(due);
+  if (!dueDate || isNaN(dueDate)) return 0;
+  const today = new Date(2026, 11, 26);
+  return Math.max(0, Math.floor((today - dueDate) / 86400000));
+}
+
+function getStatus(days) { return days > 0 ? "Overdue" : "Current"; }
+
+function formatINR(n) { return "\u20b9" + (n||0).toLocaleString("en-IN"); }
+
+function matchesFilter(p) {
+  const days = getDaysOverdue(p.due);
+  if (currentFilter === "all") return true;
+  if (currentFilter === "1-15") return days >= 1 && days <= 15;
+  if (currentFilter === "16-30") return days >= 16 && days <= 30;
+  if (currentFilter === "30-45") return days >= 31 && days <= 45;
+  if (currentFilter === "45-90") return days >= 46 && days <= 90;
+  if (currentFilter === "90+") return days > 90;
+  return true;
+}
+
+function render() {
+  const filtered = parties.filter(p => p.name.toLowerCase().includes(searchTerm.toLowerCase()) && matchesFilter(p));
+
+  const total = parties.reduce((s,p)=>s+(p.amount||0),0);
+  const overdueAmt = parties.filter(p=>getDaysOverdue(p.due)>0).reduce((s,p)=>s+(p.amount||0),0);
+  document.getElementById("totalAmount").textContent = formatINR(total);
+  document.getElementById("overdueAmount").textContent = formatINR(overdueAmt);
+  document.getElementById("currentAmount").textContent = formatINR(total - overdueAmt);
+  document.getElementById("totalParties").textContent = parties.length;
+  document.getElementById("overdueParties").textContent = parties.filter(p=>getDaysOverdue(p.due)>0).length;
+
+  const list = document.getElementById("partyList");
+  list.innerHTML = filtered.map(p => {
+    const days = getDaysOverdue(p.due);
+    const status = getStatus(days);
+    const wa = p.mobile ? `https://wa.me/91${p.mobile}?text=${encodeURIComponent(`Dear ${p.name},\n\nYour outstanding amount with Kulala Sales Electric is Rs. ${(p.amount||0).toLocaleString("en-IN")}${p.due?" due on "+p.due:""}.\n\nPlease clear the payment at the earliest.\n\nThank you,\nKulala Sales Electric`)}` : null;
+    return `<div class="party-card">
+      <div class="party-top">
+        <div class="party-name">${p.name}</div>
+        <div class="party-amount">${formatINR(p.amount)}</div>
+      </div>
+      <div class="party-meta">
+        <span class="${status==='Overdue'?'status-overdue':'status-current'}">${status}</span>
+        ${days>0?`<span>${days} days overdue</span>`:''}
+        ${p.due?`<span>Due: ${p.due}</span>`:''}
+        ${p.mobile?`<span>${p.mobile}</span>`:''}
+      </div>
+      <div class="party-actions">
+        ${wa?`<a href="${wa}" target="_blank" class="btn-whatsapp">WhatsApp</a>`:'<span style="color:#94A3B8;font-size:0.8rem">No mobile</span>'}
+      </div>
+    </div>`;
+  }).join("") || `<div style="text-align:center;padding:30px;color:#64748B;">No parties found</div>`;
+}
+
+document.querySelectorAll(".filter-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".filter-btn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    currentFilter = btn.dataset.filter;
+    render();
+  });
+});
+
+document.getElementById("searchBox").addEventListener("input", e => {
+  searchTerm = e.target.value;
+  render();
+});
+
+function updateMasterSheet() { window.open(MASTER_SHEET_URL, "_blank"); }
+
+loadData();
+</script>
+</body>
+</html>
