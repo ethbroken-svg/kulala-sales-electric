@@ -85,7 +85,7 @@ body { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; background
     <button class="filter-btn" data-filter="90+">90+</button>
   </div>
 
-  <input type="text" class="search" id="searchBox" placeholder="Search name, amount, mobile, date...">
+  <input type="text" class="search" id="searchBox" placeholder="Search any column (name, amount, mobile, date...)">
 
   <div class="party-list" id="partyList"></div>
 
@@ -220,17 +220,22 @@ function matchesFilter(p) {
 
 function matchesSearch(p) {
   if (!searchTerm) return true;
-  const term = searchTerm.toLowerCase();
+  const term = searchTerm.toLowerCase().replace(/[,\s]/g, "");
+  const amountStr = String(p.amount || "").replace(/[,\s]/g, "");
+  const formattedAmount = formatINR(p.amount).toLowerCase().replace(/[,\s]/g, "");
+  const days = getDaysOverdue(p.due);
   const fields = [
-    p.name || "",
-    String(p.amount || ""),
-    p.mobile || "",
-    p.due || "",
-    p.bill || "",
-    p.notes || "",
-    getStatus(getDaysOverdue(p.due)),
-    String(getDaysOverdue(p.due))
-  ].join(" ").toLowerCase();
+    (p.name || "").toLowerCase(),
+    amountStr,
+    formattedAmount,
+    (p.mobile || "").toLowerCase(),
+    (p.due || "").toLowerCase(),
+    (p.bill || "").toLowerCase(),
+    (p.notes || "").toLowerCase(),
+    getStatus(days).toLowerCase(),
+    String(days),
+    days > 0 ? "overdue" : "current"
+  ].join(" ");
   return fields.includes(term);
 }
 
