@@ -50,6 +50,10 @@ body { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; background
 .status-overdue { background: #FEE2E2 !important; color: #991B1B; }
 .status-current { background: #DCFCE7 !important; color: #166534; }
 .party-actions { margin-top: 10px; display: flex; justify-content: flex-end; }
+.pagination { display: flex; justify-content: center; align-items: center; gap: 8px; margin: 16px 0; flex-wrap: wrap; }
+.page-btn { padding: 8px 14px; border-radius: 8px; border: 1px solid #E2E8F0; background: white; cursor: pointer; font-weight: 600; font-size: 0.85rem; }
+.page-btn.active { background: var(--navy); color: white; border-color: var(--navy); }
+.page-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .footer { text-align: center; padding: 20px 12px; color: var(--muted); font-size: 0.75rem; background: #F8FAFC; }
 @media (min-width: 700px) {
   .cards { grid-template-columns: repeat(5, 1fr); }
@@ -81,9 +85,11 @@ body { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; background
     <button class="filter-btn" data-filter="90+">90+</button>
   </div>
 
-  <input type="text" class="search" id="searchBox" placeholder="Search party name...">
+  <input type="text" class="search" id="searchBox" placeholder="Search name, amount, mobile, date...">
 
   <div class="party-list" id="partyList"></div>
+
+  <div class="pagination" id="pagination"></div>
 
   <div class="cards">
     <div class="card total"><h3>Total Outstanding</h3><div class="value" id="totalAmount">₹0</div></div>
@@ -101,10 +107,12 @@ const SHEET_ID = "1YyDwxwOAy6N58E5wI6O0CDuUiJQX8_P2fZF0MEtuA5o";
 const DIRECT_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=MasterData`;
 const PROXY1 = `https://corsproxy.io/?${encodeURIComponent(DIRECT_URL)}`;
 const PROXY2 = `https://api.allorigins.win/raw?url=${encodeURIComponent(DIRECT_URL)}`;
+const PAGE_SIZE = 10;
 
 let parties = [];
 let currentFilter = "all";
 let searchTerm = "";
+let currentPage = 1;
 
 function parseCSV(text) {
   const lines = text.split(/\r?\n/).filter(l => l.trim());
@@ -176,6 +184,7 @@ async function loadData() {
       {name:"ELECTRIC PARTY 3", amount:32000, mobile:"9876543212", due:"28/12/2026"},
     ];
   }
+  currentPage = 1;
   render();
 }
 
@@ -209,8 +218,30 @@ function matchesFilter(p) {
   return true;
 }
 
+function matchesSearch(p) {
+  if (!searchTerm) return true;
+  const term = searchTerm.toLowerCase();
+  const fields = [
+    p.name || "",
+    String(p.amount || ""),
+    p.mobile || "",
+    p.due || "",
+    p.bill || "",
+    p.notes || "",
+    getStatus(getDaysOverdue(p.due)),
+    String(getDaysOverdue(p.due))
+  ].join(" ").toLowerCase();
+  return fields.includes(term);
+}
+
 function render() {
-  const filtered = parties.filter(p => p.name.toLowerCase().includes(searchTerm.toLowerCase()) && matchesFilter(p));
+  const filtered = parties.filter(p => matchesSearch(p) && matchesFilter(p));
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  if (currentPage > totalPages) currentPage = totalPages;
+  if (currentPage < 1) currentPage = 1;
+
+  const start = (currentPage - 1) * PAGE_SIZE;
+  const pageItems = filtered.slice(start, start + PAGE_SIZE);
 
   const total = parties.reduce((s,p)=>s+(p.amount||0),0);
   const overdueAmt = parties.filter(p=>getDaysOverdue(p.due)>0).reduce((s,p)=>s+(p.amount||0),0);
@@ -221,7 +252,7 @@ function render() {
   document.getElementById("overdueParties").textContent = parties.filter(p=>getDaysOverdue(p.due)>0).length;
 
   const list = document.getElementById("partyList");
-  list.innerHTML = filtered.map(p => {
+  list.innerHTML = pageItems.map(p => {
     const days = getDaysOverdue(p.due);
     const status = getStatus(days);
     const wa = p.mobile ? `https://wa.me/91${p.mobile}?text=${encodeURIComponent(`Dear ${p.name},\n\nYour outstanding amount with Kulala Sales Electric is Rs. ${(p.amount||0).toLocaleString("en-IN")}${p.due?" due on "+p.due:""}.\n\nPlease clear the payment at the earliest.\n\nThank you,\nKulala Sales Electric`)}` : null;
@@ -241,6 +272,24 @@ function render() {
       </div>
     </div>`;
   }).join("") || `<div style="text-align:center;padding:30px;color:#64748B;">No parties found</div>`;
+
+  const pag = document.getElementById("pagination");
+  if (totalPages <= 1) {
+    pag.innerHTML = "";
+  } else {
+    let html = `<button class="page-btn" ${currentPage===1?'disabled':''} onclick="goPage(${currentPage-1})">Prev</button>`;
+    for (let i = 1; i <= totalPages; i++) {
+      html += `<button class="page-btn ${i===currentPage?'active':''}" onclick="goPage(${i})">${i}</button>`;
+    }
+    html += `<button class="page-btn" ${currentPage===totalPages?'disabled':''} onclick="goPage(${currentPage+1})">Next</button>`;
+    pag.innerHTML = html;
+  }
+}
+
+function goPage(n) {
+  currentPage = n;
+  render();
+  window.scrollTo({top: 0, behavior: 'smooth'});
 }
 
 document.querySelectorAll(".filter-btn").forEach(btn => {
@@ -248,12 +297,14 @@ document.querySelectorAll(".filter-btn").forEach(btn => {
     document.querySelectorAll(".filter-btn").forEach(b => b.classList.remove("active"));
     btn.classList.add("active");
     currentFilter = btn.dataset.filter;
+    currentPage = 1;
     render();
   });
 });
 
 document.getElementById("searchBox").addEventListener("input", e => {
   searchTerm = e.target.value;
+  currentPage = 1;
   render();
 });
 
